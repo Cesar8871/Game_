@@ -13,7 +13,8 @@ public:
 	enum class Type
 	{
 		Static,
-		Dynamic
+		Dynamic,
+		Item
 	};
 
 	struct Data

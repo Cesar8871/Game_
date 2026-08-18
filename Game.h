@@ -5,9 +5,13 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Time.hpp>
 #include <vector>
+#include <map>
+#include <unordered_map>
 #include <fstream>
 #include "Entity.h"
 #include "DynamicEntity.h"
+#include "ItemEntity.h"
+#include "Player.h"
 
 class Game 
 {
@@ -45,8 +49,6 @@ private:
 	void Draw();
 	void DrawLevelEditor();
 
-	void PlayerMovement();
-
 	void GeneralInput();
 	void InputPlay();
 	void InputLevelEditor();
@@ -56,10 +58,17 @@ private:
 
 	void DeleteTile(const sf::Vector2f& position);
 
+	void CreateItem(const sf::Vector2f& position);
+	void CreateItem(const sf::Vector2f& position, int index);
+
+	void DeleteItem(const sf::Vector2f& position);
+
 	void SaveLevel(const std::string& filepath);
 	void LoadLevel(const std::string& filepath);
 
 private:
+	ItemEntity::ItemType CalculateItemType(int index) const;
+
 	GameMode m_Mode;
 	sf::RenderWindow m_Window;
 	sf::View m_Camera;
@@ -67,16 +76,21 @@ private:
 
 	sf::Texture m_TextureMap;
 
-	DynamicEntity m_Player;
+	Player m_Player;
+
 	DynamicEntity m_TileTest; //
 
-	sf::Vector2f m_PlayerMovementDirection;
-
 	Scroll m_ScrollInput;
-	int m_IndexTile;
-	std::vector<sf::Sprite> m_TilesOptions;
+
+	int m_Index;
+	std::vector<int> m_AvailableIds;
+
+	std::map<int, sf::Sprite> m_TilesOptions;
+	std::unordered_map<int, ItemEntity::ItemType> m_ActionMap;
+
 	std::vector<Entity> m_Tiles;
 	std::vector<DynamicEntity*> m_Entities;
+	std::vector<ItemEntity*> m_Items;
 
 	
 };
@@ -94,7 +108,6 @@ namespace Constant
 	namespace Physics
 	{
 		inline constexpr float k_Speed = 450.0f;
-		inline constexpr float k_Player_Jump = 650.0f;
 		inline constexpr float k_Gravity = 1200.0f;
 		inline constexpr float k_Max_Speed_Fall = 1500.0f;
 	}
