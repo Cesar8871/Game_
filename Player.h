@@ -14,6 +14,10 @@ public:
 
 	void UpdatePlayer();
 
+	void SetSlot(int index, ItemEntity::ItemType action);
+
+	ItemEntity::ItemType GetSlot(int index);
+
 private:
 	void Action(ItemEntity::ItemType action, sf::Vector2f& playerMovementDirection);
 

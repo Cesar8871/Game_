@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iostream>
 #include <string>
+#include <SFML/Graphics/RectangleShape.hpp>
 #include "Game.h"
 #include "Math.h"
 
@@ -22,6 +23,10 @@ Game::Game() :
     m_Player.SetPosition(sf::Vector2f(960, 560));
     m_Player.SetOrigin(Constant::Sprite::k_Sprite_Origin);
     m_Player.SetRectangle(Constant::Sprite::k_Player_Size);
+
+    m_Player.SetSlot(0, ItemEntity::ItemType::MoveLeft);
+    m_Player.SetSlot(1, ItemEntity::ItemType::Jump);
+    m_Player.SetSlot(2, ItemEntity::ItemType::MoveRight);
     
     m_Camera.setSize(sf::Vector2f(m_Window.getSize()));
     m_Camera.setCenter(m_Player.GetPosition());
@@ -29,7 +34,7 @@ Game::Game() :
     //
     m_TileTest.SetTextureRect(sf::IntRect({ 0, 16 }, { 16, 16 }));
     m_TileTest.SetScale(Constant::Sprite::k_Sprite_Scale);
-    m_TileTest.SetPosition(sf::Vector2f(860, 560));
+    m_TileTest.SetPosition(sf::Vector2f(1060, 560));
     m_TileTest.SetOrigin(Constant::Sprite::k_Sprite_Origin);
     m_TileTest.SetRectangle(Constant::Sprite::k_Sprite_Size);
     //
@@ -39,7 +44,7 @@ Game::Game() :
 
     for (int x = 1; x < 4; ++x)
     {
-        for (int y = 0; y < 4; ++y)
+        for (int y = 0; y < 8; ++y)
         {
             int Id = (x * 100) + y;
 
@@ -53,9 +58,9 @@ Game::Game() :
         }
     }
 
-    m_ActionMap[200] = ItemEntity::ItemType::MoveLeft;
+    m_ActionMap[200] = ItemEntity::ItemType::Jump;
     m_ActionMap[201] = ItemEntity::ItemType::MoveRight;
-    m_ActionMap[202] = ItemEntity::ItemType::Jump;
+    m_ActionMap[203] = ItemEntity::ItemType::MoveLeft;
 
     LoadLevel("Levels/level1.txt");
 }
@@ -63,21 +68,36 @@ Game::Game() :
 void Game::Run()
 {
     sf::Clock clock;
+    sf::Time accumulator = sf::Time::Zero;
+
+    const sf::Time fixedTimeStep = sf::seconds(1.f / 60.f);
 
     while (m_Window.isOpen())
     {
-        m_DeltaTime = clock.restart();
+        sf::Time dt = clock.restart();
+        accumulator += dt;
+
+        if (accumulator > sf::seconds(0.25f)) {
+            accumulator = sf::seconds(0.25f);
+        }
 
         GeneralInput();
 
-        switch (m_Mode)
+        while (accumulator >= fixedTimeStep)
         {
-        case GameMode::Play:
-            UpdatePlay();
-            break;
-        case GameMode::LevelEditor:
-            UpdateLevelEditor();
-            break;
+            m_DeltaTime = fixedTimeStep;
+
+            switch (m_Mode)
+            {
+            case GameMode::Play:
+                UpdatePlay();
+                break;
+            case GameMode::LevelEditor:
+                UpdateLevelEditor();
+                break;
+            }
+
+            accumulator -= fixedTimeStep;
         }
 
         Draw();
@@ -88,6 +108,8 @@ void Game::Run()
 
 void Game::Draw()
 {
+    m_Window.setView(m_Camera);
+
     m_Window.clear();
 
     for (const Entity& entity : m_Tiles)
@@ -110,6 +132,10 @@ void Game::Draw()
     if (m_Mode == GameMode::LevelEditor)
     {
         DrawLevelEditor();
+    }
+
+    if (m_ItemToAssign != nullptr && m_Mode == GameMode::Play) {
+        DrawAssignBubble();
     }
 
     m_Window.display();
@@ -189,13 +215,46 @@ void Game::UpdatePlay()
 {
     m_Player.UpdatePlayer();
 
+    CheckItem();
+
     UpdatePhysics();
 
-    m_Camera.setCenter(m_Player.GetPosition());
+    UpdateCamera();
 }
 
 void Game::InputPlay()
 {
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) && m_ItemToAssign != nullptr)
+    {
+        int slotIndex = -1;
+
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))
+        {
+            slotIndex = 0;
+        }
+        else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W))
+        {
+            slotIndex = 1;
+        }
+        else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))
+        {
+            slotIndex = 2;
+        }
+
+        if (slotIndex != -1)
+        {
+            m_Player.SetSlot(slotIndex, m_ItemToAssign->GetItemType());
+
+            auto it = std::find(m_Items.begin(), m_Items.end(), m_ItemToAssign);
+            if (it != m_Items.end())
+            {
+                delete* it;
+                m_Items.erase(it);
+            }
+
+            m_ItemToAssign = nullptr;
+        }
+    }
 }
 
 void Game::UpdatePhysics()
@@ -208,13 +267,20 @@ void Game::UpdatePhysics()
 
         for (Entity& tile : m_Tiles)
         {
-            ProcessCollisionX(*entity, tile);
+            if (Math::CloseEnough(*entity, tile))
+            {
+                ProcessCollisionX(*entity, tile);
+            }
         }
 
         for (size_t j = i + 1; j < m_Entities.size(); ++j)
         {
             DynamicEntity* other = m_Entities[j];
-            ProcessCollisionX(*entity, *other);
+
+            if (Math::CloseEnough(*entity, *other))
+            {
+                ProcessCollisionX(*entity, *other);
+            }
         }
 
         entity->SetGrounded(false);
@@ -232,13 +298,20 @@ void Game::UpdatePhysics()
 
         for (Entity & tile : m_Tiles)
         {
-            ProcessCollisionY(*entity, tile);
+            if (Math::CloseEnough(*entity, tile))
+            {
+                ProcessCollisionY(*entity, tile);
+            }
         }
 
         for (size_t j = i + 1; j < m_Entities.size(); ++j)
         {
             DynamicEntity* other = m_Entities[j];
-            ProcessCollisionY(*entity, *other);
+            
+            if (Math::CloseEnough(*entity, *other))
+            {
+                ProcessCollisionY(*entity, *other);
+            }
         }
     }
 }
@@ -355,6 +428,80 @@ void Game::ProcessCollisionY(DynamicEntity& entity, DynamicEntity& other)
     }
 }
 
+void Game::CheckItem()
+{
+    m_ItemToAssign = nullptr;
+
+    for (ItemEntity* item : m_Items)
+    {
+        sf::Vector2f overlap = Math::Overlap(m_Player, *item);
+
+        if (overlap.x > 0.0f && overlap.y > 0.0f)
+        {
+            m_ItemToAssign = item;
+            break;
+        }
+    }
+}
+
+void Game::DrawAssignBubble()
+{
+    sf::RectangleShape bubble({ 150.f, 50.f });
+    bubble.setFillColor(sf::Color::White);
+
+    bubble.setPosition({ m_Player.GetPosition().x - 75.f, m_Player.GetPosition().y - 120.f });
+    m_Window.draw(bubble);
+
+    for (int i = 0; i < 3; ++i)
+    {
+        ItemEntity::ItemType type = m_Player.GetSlot(i);
+
+        if (type != ItemEntity::ItemType::None)
+        {
+            sf::Sprite icon(m_TextureMap);
+
+            switch (type) {
+            case ItemEntity::ItemType::MoveLeft:
+                icon.setTextureRect(sf::IntRect({ 48, 32 }, { 16, 16 }));
+                break;
+            case ItemEntity::ItemType::MoveRight:
+                icon.setTextureRect(sf::IntRect({ 16, 32 }, { 16, 16 }));
+                break;
+            case ItemEntity::ItemType::Jump:
+                icon.setTextureRect(sf::IntRect({ 0, 32 }, { 16, 16 }));
+                break;
+            default:
+                break;
+            }
+
+            icon.setScale({ 2.0f, 2.0f });
+            icon.setPosition({ bubble.getPosition().x + 10.f + (i * 45.f), bubble.getPosition().y + 9.f });
+
+            m_Window.draw(icon);
+        }
+    }
+}
+
+void Game::UpdateCamera()
+{
+    float distanceX = m_Player.GetPosition().x - m_Camera.getCenter().x;
+    float distanceY = m_Player.GetPosition().y - m_Camera.getCenter().y;
+
+    if (abs(distanceX) > 0)
+    {
+        sf::Vector2f newPosition = { distanceX * 2.0f * m_DeltaTime.asSeconds() , 0.0f };
+
+        m_Camera.setCenter(m_Camera.getCenter() + newPosition);
+    }
+
+    if (abs(distanceY) > 0)
+    {
+        sf::Vector2f newPosition = { 0.0f , distanceY * 2.0f * m_DeltaTime.asSeconds() };
+
+        m_Camera.setCenter(m_Camera.getCenter() + newPosition);
+    }
+}
+
 void Game::UpdateLevelEditor()
 {
 }
@@ -378,6 +525,26 @@ void Game::InputLevelEditor()
         {
             m_Index = m_TilesOptions.size() - 1;
         }
+    }
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))
+    {
+        m_Camera.move({ -0.5f, 0.0f });
+    }
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))
+    {
+        m_Camera.move({ 0.5f, 0.0f });
+    }
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W))
+    {
+        m_Camera.move({ 0.0f, -0.5f });
+    }
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S))
+    {
+        m_Camera.move({ 0.0f, 0.5f });
     }
 
     if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift))
@@ -501,7 +668,8 @@ void Game::CreateItem(const sf::Vector2f& position, int index)
     ItemEntity* newItem = new ItemEntity(m_TextureMap, type);
 
     newItem->SetSprite(item);
-    newItem->SetRectangle(Constant::Sprite::k_Sprite_Size);
+    newItem->SetRectangle(Constant::Sprite::k_Item_Size);
+    newItem->SetOrigin(Constant::Sprite::k_Sprite_Origin);
     newItem->SetTextureNumber(index);
 
     m_Items.push_back(newItem);
@@ -509,7 +677,22 @@ void Game::CreateItem(const sf::Vector2f& position, int index)
 
 void Game::DeleteItem(const sf::Vector2f& position)
 {
+    float x = Math::MousePosition(position.x);
+    float y = Math::MousePosition(position.y);
 
+    sf::Vector2f itemPosition({ x, y });
+
+    for (size_t i = 0; i < m_Items.size(); ++i)
+    {
+        if (m_Items[i]->GetPosition() == itemPosition)
+        {
+            delete m_Items[i];
+
+            m_Items[i] = m_Items.back();
+            m_Items.pop_back();
+            break;
+        }
+    }
 }
 
 
@@ -525,14 +708,16 @@ void Game::SaveLevel(const std::string& filepath)
 
     for (Entity& tile : m_Tiles)
     {
-        file << tile.GetData().textureNumber << " "
+        file << "Tiles" << " "
+            << tile.GetData().textureNumber << " "
             << tile.GetPosition().x << " "
             << tile.GetPosition().y << "\n";
     }
 
     for (ItemEntity* item : m_Items)
     {
-        file << item->GetData().textureNumber << " "
+        file << "Item" << " "
+            << item->GetData().textureNumber << " "
             << item->GetPosition().x << " "
             << item->GetPosition().y << "\n";
     }
@@ -550,17 +735,18 @@ void Game::LoadLevel(const std::string& filepath)
         return;
     }
 
+    std::string type;
     int id;
     float x;
     float y;
 
-    while (file >> id >> x >> y)
+    while (file >> type >> id >> x >> y)
     {
-        if (id < 200)
+        if (type == "Tiles")
         {
             CreateTile({ x, y }, id);
         }
-        else
+        if (type == "Item")
         {
             CreateItem({ x, y }, id);
         }

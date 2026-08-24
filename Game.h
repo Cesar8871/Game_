@@ -39,12 +39,16 @@ private:
 	void UpdatePlay();
 	void UpdateLevelEditor();
 	void UpdatePhysics();
+	void UpdateCamera();
 
 	void ProcessCollisionX(DynamicEntity& entity, Entity& other);
 	void ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other);
 
 	void ProcessCollisionY(DynamicEntity& entity, Entity& other);
 	void ProcessCollisionY(DynamicEntity& entity, DynamicEntity& other);
+
+	void CheckItem();
+	void DrawAssignBubble();
 
 	void Draw();
 	void DrawLevelEditor();
@@ -74,6 +78,7 @@ private:
 	sf::View m_Camera;
 	sf::Time m_DeltaTime;
 
+
 	sf::Texture m_TextureMap;
 
 	Player m_Player;
@@ -86,7 +91,9 @@ private:
 	std::vector<int> m_AvailableIds;
 
 	std::map<int, sf::Sprite> m_TilesOptions;
+
 	std::unordered_map<int, ItemEntity::ItemType> m_ActionMap;
+	ItemEntity* m_ItemToAssign = nullptr;
 
 	std::vector<Entity> m_Tiles;
 	std::vector<DynamicEntity*> m_Entities;
@@ -99,9 +106,11 @@ namespace Constant
 {
 	namespace Sprite 
 	{
-		inline constexpr sf::Vector2f k_Player_Size = { 160.0f, 120.0f };
-		inline constexpr sf::Vector2f k_Sprite_Size = { 160.0f, 160.0f };
-		inline constexpr sf::Vector2f k_Sprite_Scale = { 10.0f, 10.0f };
+		inline constexpr sf::Vector2f k_Player_Size = { 80.0f, 60.0f };
+		inline constexpr sf::Vector2f k_Sprite_Size = { 80.0f, 80.0f };
+		inline constexpr sf::Vector2f k_Item_Size = { 80.0f, 160.0f };
+
+		inline constexpr sf::Vector2f k_Sprite_Scale = { 5.0f, 5.0f };
 		inline constexpr sf::Vector2f k_Sprite_Origin = { 8.0f, 8.0f };
 	}
 	
@@ -110,6 +119,7 @@ namespace Constant
 		inline constexpr float k_Speed = 450.0f;
 		inline constexpr float k_Gravity = 1200.0f;
 		inline constexpr float k_Max_Speed_Fall = 1500.0f;
+		inline constexpr sf::Vector2f k_Max_Distance = { 480.0f, 480.0f };
 	}
 	
 }

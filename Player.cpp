@@ -60,3 +60,13 @@ void Player::Action(ItemEntity::ItemType action, sf::Vector2f& playerMovementDir
         break;
     }
 }
+
+void Player::SetSlot(int index, ItemEntity::ItemType action)
+{
+    m_ActionSlots[index] = action;
+}
+
+ItemEntity::ItemType Player::GetSlot(int index)
+{
+    return m_ActionSlots[index];
+}

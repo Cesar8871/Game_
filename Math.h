@@ -8,7 +8,7 @@ namespace Math
 {
 	inline float MousePosition(const float position)
 	{
-		return std::floor(position / 160.f) * 160.f + 80.f;
+		return std::floor(position / 80.f) * 80.f + 40.f;
 	}
 
 	inline float HelpDistance(const float positionEntity, const float positionOther)
@@ -31,6 +31,19 @@ namespace Math
 		float overlapX = HelpOverlap(entity.GetData().width, other.GetData().width, distanceX);
 
 		return { overlapX, overlapY };
+	}
+
+	inline bool CloseEnough(const Entity& entity, const Entity& other)
+	{
+		float distanceX = std::abs(other.GetPosition().x - entity.GetPosition().x);
+		float distanceY = std::abs(other.GetPosition().y - entity.GetPosition().y);
+
+		if (distanceX <= 200.0f && distanceY <= 200.0f)
+		{
+			return true;
+		}
+
+		return false;
 	}
 };
 
