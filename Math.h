@@ -19,7 +19,7 @@ namespace Math
 	inline float HelpOverlap(const float measureEntity, const float measureOther, const float distance)
 	{
 		return measureEntity / 2 + measureOther / 2 - distance;
-		
+
 	}
 
 	inline sf::Vector2f Overlap(const Entity& entity, const Entity& other)
@@ -45,7 +45,16 @@ namespace Math
 
 		return false;
 	}
+
+	inline void Grid(const Entity& entity, int arr[])
+	{
+		sf::Vector2f positionO = entity.GetPosition();
+
+		arr[0] = static_cast<int>(floor((positionO.x + 1 - entity.GetData().width / 2) / 80.0f)); //columnLeft
+		arr[1] = static_cast<int>(floor((positionO.x - 1 + entity.GetData().width / 2) / 80.0f)); //columnRright
+		arr[2] = static_cast<int>(floor((positionO.y - entity.GetData().height / 2) / 80.0f)); //rowTop
+		arr[3] = static_cast<int>(floor((positionO.y + entity.GetData().height / 2) / 80.0f)); //rowBottom
+	}
 };
 
 #endif 
-

@@ -23,6 +23,8 @@ public:
 		float height = 0.0f;
 
 		int textureNumber = -1;
+
+		bool isAlive = true;
 	};
 
 	explicit Entity(const sf::Texture& texture) : Entity(texture, Type::Static) {}
@@ -89,9 +91,9 @@ public:
 		m_Data.textureNumber = index;
 	}
 
-	bool IsDynamic() const 
-	{ 
-		return m_Type == Type::Dynamic; 
+	void SetIsAlive(const bool isAlive)
+	{
+		m_Data.isAlive = isAlive;
 	}
 
 protected:

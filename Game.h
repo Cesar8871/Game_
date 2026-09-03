@@ -4,14 +4,21 @@
 #include <SFML/System/Vector2.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Time.hpp>
+#include <SFML/Graphics/VertexArray.hpp>
 #include <vector>
 #include <map>
 #include <unordered_map>
 #include <fstream>
+#include <memory>
+#include <SFML/Graphics/Font.hpp>
+#include <SFML/Graphics/Text.hpp>
 #include "Entity.h"
 #include "DynamicEntity.h"
 #include "ItemEntity.h"
 #include "Player.h"
+#include "TileMap.h"
+#include "Room.h"
+
 
 class Game 
 {
@@ -32,73 +39,76 @@ public:
 		None
 	};
 
+	enum class CollisionMode
+	{
+		Horizontal,
+		Vertical,
+		Object
+	};
+
 	void Run();
 
 private:
 
 	void UpdatePlay();
 	void UpdateLevelEditor();
-	void UpdatePhysics();
+	void UpdatePhysics(DynamicEntity& entity, int indexFor); //-----------------------------------------------------ok!
 	void UpdateCamera();
 
-	void ProcessCollisionX(DynamicEntity& entity, Entity& other);
-	void ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other);
+	void BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexFor); //-----------------------------------------------------ok!
 
-	void ProcessCollisionY(DynamicEntity& entity, Entity& other);
-	void ProcessCollisionY(DynamicEntity& entity, DynamicEntity& other);
+	void ProcessCollisionX(DynamicEntity& entity, int cloumn); //-----------------------------------------------------ok!
+	void ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other); //-----------------------------------------------------ok!
 
-	void CheckItem();
-	void DrawAssignBubble();
+	void ProcessCollisionY(DynamicEntity& entity, int row); //-----------------------------------------------------ok!
+	void ProcessCollisionY(DynamicEntity& entity, DynamicEntity& other); //-----------------------------------------------------ok!
 
-	void Draw();
-	void DrawLevelEditor();
+	void SpikeCollision(sf::Vector2f position); //-----------------------------------------------------ok!
+
+	void DrawAssignBubble(); //-----------------------------------------------------ok!
+
+	void Draw(); //-----------------------------------------------------ok!
+	void DrawLevelEditor(); //-----------------------------------------------------ok!
 
 	void GeneralInput();
 	void InputPlay();
 	void InputLevelEditor();
 
-	void CreateTile(const sf::Vector2f& position);
-	void CreateTile(const sf::Vector2f& position, int index);
+	void CreateTile(const sf::Vector2f& position); //-----------------------------------------------------ok!
 
-	void DeleteTile(const sf::Vector2f& position);
+	void DeleteTile(const sf::Vector2f& position); //-----------------------------------------------------ok!
 
-	void CreateItem(const sf::Vector2f& position);
-	void CreateItem(const sf::Vector2f& position, int index);
-
-	void DeleteItem(const sf::Vector2f& position);
-
-	void SaveLevel(const std::string& filepath);
-	void LoadLevel(const std::string& filepath);
+	void SaveLevel(const std::string& filepath); //-----------------------------------------------------ok!
+	void LoadLevel(const std::string& filepath); //-----------------------------------------------------ok!
 
 private:
-	ItemEntity::ItemType CalculateItemType(int index) const;
 
 	GameMode m_Mode;
 	sf::RenderWindow m_Window;
 	sf::View m_Camera;
 	sf::Time m_DeltaTime;
-
+	sf::Font m_Font;
 
 	sf::Texture m_TextureMap;
 
 	Player m_Player;
-
-	DynamicEntity m_TileTest; //
 
 	Scroll m_ScrollInput;
 
 	int m_Index;
 	std::vector<int> m_AvailableIds;
 
+	std::vector<Room> m_Rooms;
+	int m_IndexRoom;
+
 	std::map<int, sf::Sprite> m_TilesOptions;
 
 	std::unordered_map<int, ItemEntity::ItemType> m_ActionMap;
-	ItemEntity* m_ItemToAssign = nullptr;
+	std::pair<ItemEntity::ItemType, sf::Vector2f> m_ItemToAssign = { ItemEntity::ItemType::None, { 0.0f, 0.0f } };
 
-	std::vector<Entity> m_Tiles;
-	std::vector<DynamicEntity*> m_Entities;
-	std::vector<ItemEntity*> m_Items;
+	TileMap m_TileMap;
 
+	std::vector<std::unique_ptr <DynamicEntity>> m_Entities;
 	
 };
 

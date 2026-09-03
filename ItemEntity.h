@@ -1,9 +1,7 @@
 #ifndef ITEMENTITY_H
 #define ITEMENTITY_H
 
-#include "Entity.h"
-
-class ItemEntity : public Entity
+class ItemEntity
 {
 public:
 
@@ -15,8 +13,8 @@ public:
         Jump
     };
 
-	explicit ItemEntity(const sf::Texture& texture, ItemType type);
-	~ItemEntity() override = default;
+	ItemEntity(ItemType type);
+	~ItemEntity() = default;
 
     ItemType GetItemType() const
     {
