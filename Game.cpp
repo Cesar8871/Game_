@@ -167,6 +167,35 @@ void Game::DrawLevelEditor()
     int width = room.GetWidth();
     int height = room.GetHeight();
 
+    for (int y = 0; y < height; ++y)
+    {
+        for (int x = 0; x < width; ++x)
+        {
+            int index = x + y * width;
+            int tileId = room.GetLevelArray()[index];
+
+            if (tileId >= 900)
+            {
+                int destinationRoom = tileId - 900;
+
+                sf::Vector2f position(x * 80.0f, y * 80.0f);
+
+                sf::RectangleShape overlay(sf::Vector2f(80.0f, 80.0f));
+                overlay.setPosition(position);
+                overlay.setFillColor(sf::Color(255, 255, 0, 128));
+                m_Window.draw(overlay);
+
+                sf::Text text(m_Font);
+                text.setString(std::to_string(destinationRoom));
+                text.setCharacterSize(40);
+                text.setFillColor(sf::Color::Black);
+
+                text.setPosition(sf::Vector2f(position.x + 20.0f, position.y + 15.0f));
+
+                m_Window.draw(text);
+            }
+        }
+    }
 }
 
 
@@ -446,6 +475,20 @@ void Game::BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexF
     }
 }
 
+
+
+void Game::NewPositionPlayer(int oldIndex, int newIndex)
+{
+    for (int i = 0; i < m_Rooms[m_IndexRoom].GetLevelArray().size(); ++i)
+    {
+        if (m_Rooms[m_IndexRoom].GetLevelArray()[i] == oldIndex + 900)
+        {
+            int gridX = i % m_Rooms[m_IndexRoom].GetWidth();
+            int gridY = i / m_Rooms[m_IndexRoom].GetWidth();
+        }
+    }
+}
+
 void Game::ProcessCollisionX(DynamicEntity& entity, int column)
 {
     if (entity.GetVelocity().x > 0.0f)
@@ -602,6 +645,8 @@ void Game::SpikeCollision(sf::Vector2f position)
     }
 }
 
+//
+
 void Game::DrawAssignBubble()
 {
     sf::RectangleShape bubble({ 150.f, 50.f });
@@ -744,6 +789,59 @@ void Game::InputLevelEditor()
         PWasPressed = false;
     }
 
+    sf::Vector2f mouseP = m_Window.mapPixelToCoords(sf::Mouse::getPosition(m_Window));
+
+    int gridX = static_cast<int>(std::floor(mouseP.x / 80.0f));
+    int gridY = static_cast<int>(std::floor(mouseP.y / 80.0f));
+
+    if (gridX >= 0 && gridX < 25 && gridY >= 0 && gridY < 14)
+    {
+        int arrayIndex = gridX + gridY * 25;
+
+        int tileIndex = m_Rooms[m_IndexRoom].GetLevelArray()[arrayIndex];
+
+        if (tileIndex >= 900)
+        {
+            static bool keysPressed[10] = { false };
+
+            int pressedDigit = -1;
+
+            for (int i = 0; i <= 9; ++i)
+            {
+                sf::Keyboard::Key numKey = static_cast<sf::Keyboard::Key>(static_cast<int>(sf::Keyboard::Key::Num0) + i);
+                sf::Keyboard::Key numpadKey = static_cast<sf::Keyboard::Key>(static_cast<int>(sf::Keyboard::Key::Numpad0) + i);
+
+                if (sf::Keyboard::isKeyPressed(numKey) || sf::Keyboard::isKeyPressed(numpadKey))
+                {
+                    if (!keysPressed[i])
+                    {
+                        pressedDigit = i;
+                        keysPressed[i] = true;
+                    }
+                }
+                else
+                {
+                    keysPressed[i] = false;
+                }
+            }
+
+            if (pressedDigit != -1)
+            {
+                int currentRoomId = tileIndex - 900;
+                int newRoomId = (currentRoomId * 10) + pressedDigit;
+
+                if (newRoomId > 99)
+                {
+                    newRoomId = pressedDigit;
+                }
+
+                int newId = 900 + newRoomId;
+
+                m_Rooms[m_IndexRoom].SetTile(arrayIndex, newId);
+                m_TileMap.SetTile(newId, gridX, gridY);
+            }
+        }
+    }
 }
 
 void Game::CreateTile(const sf::Vector2f& position) 

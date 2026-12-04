@@ -57,6 +57,8 @@ private:
 
 	void BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexFor); //-----------------------------------------------------ok!
 
+	void NewPositionPlayer(int oldIndex, int newIndex);
+
 	void ProcessCollisionX(DynamicEntity& entity, int cloumn); //-----------------------------------------------------ok!
 	void ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other); //-----------------------------------------------------ok!
 
