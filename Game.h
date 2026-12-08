@@ -57,6 +57,8 @@ private:
 
 	void BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexFor); //-----------------------------------------------------ok!
 
+	sf::Vector2i DoorPosition(int roomIndex, int index);
+
 	void NewPositionPlayer(int oldIndex, int newIndex);
 
 	void ProcessCollisionX(DynamicEntity& entity, int cloumn); //-----------------------------------------------------ok!

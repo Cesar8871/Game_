@@ -4,7 +4,6 @@
 #include <iostream>
 #include <string>
 #include <SFML/Graphics/RectangleShape.hpp>
-#include <algorithm>
 #include "Game.h"
 #include "Math.h"
 
@@ -113,25 +112,19 @@ void Game::Run()
         }
 
         Draw();
-
-        //std::cout << m_Player.GetPosition().x << " " << m_Player.GetPosition().y << ", ";
-
-        //sf::Vector2i mousePosition = sf::Mouse::getPosition(m_Window);
-
-        //std::cout << mousePosition.x << " " << mousePosition.y << ", ";
-
     }
 }
 
 void Game::Draw()
 {
-    m_Window.setView(m_Camera);
+    sf::View renderView = m_Camera;
+    renderView.setCenter({std::round(m_Camera.getCenter().x), std::round(m_Camera.getCenter().y)});
+
+    m_Window.setView(renderView);
 
     m_Window.clear();
 
     m_Window.draw(m_TileMap);
-
-    m_Window.setView(m_Camera);
 
     m_Window.draw(m_Player);
 
@@ -163,7 +156,7 @@ void Game::DrawLevelEditor()
 
     m_Window.draw(m_TilesOptions.at(currentId));
 
-    Room room = m_Rooms[m_IndexRoom];
+    const Room& room = m_Rooms[m_IndexRoom];
     int width = room.GetWidth();
     int height = room.GetHeight();
 
@@ -192,6 +185,23 @@ void Game::DrawLevelEditor()
 
                 text.setPosition(sf::Vector2f(position.x + 20.0f, position.y + 15.0f));
 
+                m_Window.draw(text);
+            } 
+            
+            else if (tileId == 206)
+            {
+                sf::Vector2f position(x * 80.0f, y * 80.0f);
+
+                sf::RectangleShape overlay(sf::Vector2f(80.0f, 80.0f));
+                overlay.setPosition(position);
+                overlay.setFillColor(sf::Color(0, 255, 0, 128));
+                m_Window.draw(overlay);
+
+                sf::Text text(m_Font);
+                text.setString("S");
+                text.setCharacterSize(40);
+                text.setFillColor(sf::Color::Black);
+                text.setPosition(sf::Vector2f(position.x + 25.0f, position.y + 15.0f));
                 m_Window.draw(text);
             }
         }
@@ -348,7 +358,7 @@ void Game::BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexF
 {
     sf::Vector2f positionE = { entity.GetPosition().x, entity.GetPosition().y };
 
-    Room room = m_Rooms[m_IndexRoom];
+    const Room& room = m_Rooms[m_IndexRoom];
 
     int width = room.GetWidth();
 
@@ -417,9 +427,12 @@ void Game::BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexF
             }
             else
             {
-                if (tile >= 200 && tile < 203 && dynamic_cast<Player*>(&entity) != nullptr && m_ItemToAssign.first == ItemEntity::ItemType::None)
+                if (auto it = m_ActionMap.find(tile);
+                    it != m_ActionMap.end() &&
+                    dynamic_cast<Player*>(&entity) != nullptr &&
+                    m_ItemToAssign.first == ItemEntity::ItemType::None)
                 {
-                    m_ItemToAssign.first = m_ActionMap[tile];
+                    m_ItemToAssign.first = it->second;
                     m_ItemToAssign.second = { c * 80.0f, r * 80.0f };
                 }
 
@@ -444,11 +457,25 @@ void Game::BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexF
 
                 if (tile >= 900 && dynamic_cast<Player*>(&entity))
                 {
-                    m_IndexRoom = tile - 900;
+                    int nextRoom = tile - 900;
+                    if (nextRoom >= 0 && nextRoom < static_cast<int>(m_Rooms.size()))
+                    {
+                        int oldRoom = m_IndexRoom;
+                        m_IndexRoom = nextRoom;
 
-                    m_TileMap.Load(m_Rooms[m_IndexRoom].GetLevelArray().data(), m_Rooms[m_IndexRoom].GetWidth(), m_Rooms[m_IndexRoom].GetHeight());
+                        m_TileMap.Load(
+                            m_Rooms[m_IndexRoom].GetLevelArray().data(),
+                            m_Rooms[m_IndexRoom].GetWidth(),
+                            m_Rooms[m_IndexRoom].GetHeight()
+                        );
 
-                    m_TileMap.setScale({ 5.0f, 5.0f });
+                        m_TileMap.setScale({ 5.0f, 5.0f });
+
+                        NewPositionPlayer(oldRoom, nextRoom);
+
+                        collisionProcessed = true;
+                        break;
+                    }
                 }
             }
         }
@@ -476,17 +503,56 @@ void Game::BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexF
 }
 
 
+//
+sf::Vector2i Game::DoorPosition(int roomIndex, int index)
+{
+    for (int i = 0; i < m_Rooms[roomIndex].GetLevelArray().size(); ++i)
+    {
+        if (m_Rooms[roomIndex].GetLevelArray()[i] == index + 900)
+        {
+            return { i % m_Rooms[roomIndex].GetWidth(), i / m_Rooms[roomIndex].GetWidth() };
+        }
+    }
+
+    return { -1, -1 };
+}
 
 void Game::NewPositionPlayer(int oldIndex, int newIndex)
 {
-    for (int i = 0; i < m_Rooms[m_IndexRoom].GetLevelArray().size(); ++i)
+    sf::Vector2i oldDoor = DoorPosition(oldIndex, newIndex);
+    sf::Vector2i newDoor = DoorPosition(newIndex, oldIndex);
+
+    if (oldDoor.x == -1 || newDoor.x == -1)
     {
-        if (m_Rooms[m_IndexRoom].GetLevelArray()[i] == oldIndex + 900)
-        {
-            int gridX = i % m_Rooms[m_IndexRoom].GetWidth();
-            int gridY = i / m_Rooms[m_IndexRoom].GetWidth();
-        }
+        return;
     }
+
+    sf::Vector2f newDoorPosition = sf::Vector2f(newDoor) * 80.0f;
+
+    sf::Vector2f offset = m_Player.GetPosition() - (sf::Vector2f(oldDoor) * 80.0f);
+
+    sf::Vector2f movementPlayer = m_Rooms[newIndex].GetSpawn();
+
+    if (newDoor.x == 0)
+    {
+        movementPlayer = { newDoorPosition.x + ((m_Player.GetData().width / 2) + 85.0f), newDoorPosition.y + offset.y };
+    }
+    else if (newDoor.x == m_Rooms[newIndex].GetWidth() - 1)
+    {
+        movementPlayer = { newDoorPosition.x - ((m_Player.GetData().width / 2) + 5.0f), newDoorPosition.y + offset.y };
+    }
+    else if (newDoor.y == 0)
+    {
+        movementPlayer = { newDoorPosition.x + offset.x, newDoorPosition.y + ((m_Player.GetData().height / 2) + 85.0f) };
+    }
+    else if (newDoor.y == m_Rooms[newIndex].GetHeight() - 1)
+    {
+        movementPlayer = { newDoorPosition.x + offset.x, newDoorPosition.y - ((m_Player.GetData().height / 2) + 5.0f) };
+    }
+
+    m_Player.SetPosition(movementPlayer);
+
+    m_Camera.setCenter(movementPlayer);
 }
 
 void Game::ProcessCollisionX(DynamicEntity& entity, int column)
@@ -525,6 +591,15 @@ void Game::ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other)
 {
     sf::Vector2f overlap = Math::Overlap(entity, other);
 
+    if (overlap.x <= 0.0f || overlap.y <= 0.1f || overlap.y <= overlap.x)
+    {
+        return;
+    }
+
+    const Room& room = m_Rooms[m_IndexRoom];
+    const int width = room.GetWidth();
+    const int height = room.GetHeight();
+
     sf::Vector2f positionO = other.GetPosition();
 
     int columnL = floor((positionO.x - overlap.x / 2 - other.GetData().width / 2) / 80.0f);
@@ -534,15 +609,13 @@ void Game::ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other)
 
     bool tileDetected = false;
 
-    Room room = m_Rooms[m_IndexRoom];
-
     if (overlap.x > 0.0f && overlap.y > 0.1f && overlap.y > overlap.x)
     {
         if (entity.GetPosition().x < other.GetPosition().x)
         {
             for (int i = rowT; i <= rowB && tileDetected == false; ++i)
             {
-                if (room.GetLevelArray()[columnL + i * room.GetWidth()] < 200)
+                if (room.GetLevelArray()[columnR + i * room.GetWidth()] < 200)
                 {
                     other.SetPosition(sf::Vector2f(columnR * 80.0f - other.GetData().width / 2, other.GetPosition().y));
 
@@ -687,22 +760,31 @@ void Game::DrawAssignBubble()
 
 void Game::UpdateCamera()
 {
-    float distanceX = m_Player.GetPosition().x - m_Camera.getCenter().x;
-    float distanceY = m_Player.GetPosition().y - m_Camera.getCenter().y;
+    const float followSpeed = 2.0f;
 
-    if (abs(distanceX) > 0)
+    sf::Vector2f current = m_Camera.getCenter();
+    sf::Vector2f target = m_Player.GetPosition();
+    sf::Vector2f distance = target - current;
+
+    if (std::abs(distance.x) < 0.1f)
     {
-        sf::Vector2f newPosition = { floor(distanceX * 2.0f * m_DeltaTime.asSeconds()) , 0.0f };
-
-        m_Camera.setCenter(m_Camera.getCenter() + newPosition);
+        current.x = target.x;
+    }
+    else
+    {
+        current.x += distance.x * followSpeed * m_DeltaTime.asSeconds();
     }
 
-    if (abs(distanceY) > 0)
+    if (std::abs(distance.y) < 0.1f)
     {
-        sf::Vector2f newPosition = { 0.0f , floor(distanceY * 2.0f * m_DeltaTime.asSeconds()) };
-
-        m_Camera.setCenter(m_Camera.getCenter() + newPosition);
+        current.y = target.y;
     }
+    else
+    {
+        current.y += distance.y * followSpeed * m_DeltaTime.asSeconds();
+    }
+
+    m_Camera.setCenter(current);
 }
 
 void Game::UpdateLevelEditor()
@@ -764,20 +846,32 @@ void Game::InputLevelEditor()
         DeleteTile(m_Window.mapPixelToCoords(mousePosition));
     }
 
+    static bool LWasPressed = false;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::L))
     {
-        SaveLevel("Levels/level.txt");
+        if (!LWasPressed)
+        {
+            SaveLevel("Levels/level.txt");
+        }
+        LWasPressed = true;
+    }
+    else
+    {
+        LWasPressed = false;
     }
 
     static bool PWasPressed = false;
-
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::P))
     {
-        if (!PWasPressed)
+        if (!PWasPressed && !m_Rooms.empty())
         {
-            m_IndexRoom++;
+            m_IndexRoom = (m_IndexRoom + 1) % static_cast<int>(m_Rooms.size());
 
-            m_TileMap.Load(m_Rooms[m_IndexRoom].GetLevelArray().data(), m_Rooms[m_IndexRoom].GetWidth(), m_Rooms[m_IndexRoom].GetHeight());
+            m_TileMap.Load(
+                m_Rooms[m_IndexRoom].GetLevelArray().data(),
+                m_Rooms[m_IndexRoom].GetWidth(),
+                m_Rooms[m_IndexRoom].GetHeight()
+            );
 
             m_TileMap.setScale({ 5.0f, 5.0f });
         }
@@ -794,9 +888,13 @@ void Game::InputLevelEditor()
     int gridX = static_cast<int>(std::floor(mouseP.x / 80.0f));
     int gridY = static_cast<int>(std::floor(mouseP.y / 80.0f));
 
-    if (gridX >= 0 && gridX < 25 && gridY >= 0 && gridY < 14)
+    const Room& room = m_Rooms[m_IndexRoom];
+    const int width = room.GetWidth();
+    const int height = room.GetHeight();
+
+    if (gridX >= 0 && gridX < width && gridY >= 0 && gridY < height)
     {
-        int arrayIndex = gridX + gridY * 25;
+        int arrayIndex = gridX + gridY * width;
 
         int tileIndex = m_Rooms[m_IndexRoom].GetLevelArray()[arrayIndex];
 
@@ -846,28 +944,36 @@ void Game::InputLevelEditor()
 
 void Game::CreateTile(const sf::Vector2f& position) 
 {
+    Room& room = m_Rooms[m_IndexRoom];
+    const int width = room.GetWidth();
+    const int height = room.GetHeight();
+
     int index = m_AvailableIds[m_Index];
 
     int gridX = static_cast<int>(std::floor(position.x / 80.0f));
     int gridY = static_cast<int>(std::floor(position.y / 80.0f));
 
-    if (gridX < 0 || gridX >= 25 || gridY < 0 || gridY >= 14)
+    if (gridX < 0 || gridX >= width || gridY < 0 || gridY >= height)
         return;
 
     m_TileMap.SetTile(index, gridX, gridY );
-    m_Rooms[m_IndexRoom].SetTile(gridX + gridY * 25, index);
+    m_Rooms[m_IndexRoom].SetTile(gridX + gridY * width, index);
 }
 
 void Game::DeleteTile(const sf::Vector2f& position)
 {
+    Room& room = m_Rooms[m_IndexRoom];
+    const int width = room.GetWidth();
+    const int height = room.GetHeight();
+
     int gridX = static_cast<int>(std::floor(position.x / 80.0f));
     int gridY = static_cast<int>(std::floor(position.y / 80.0f));
 
-    if (gridX < 0 || gridX >= 25 || gridY < 0 || gridY >= 14)
+    if (gridX < 0 || gridX >= width || gridY < 0 || gridY >= height)
         return;
 
     m_TileMap.SetTile(207, gridX, gridY);
-    m_Rooms[m_IndexRoom].SetTile(gridX + gridY * 25, 207);
+    m_Rooms[m_IndexRoom].SetTile(gridX + gridY * width, 207);
 }
 
 void Game::SaveLevel(const std::string& filepath) 
@@ -911,28 +1017,34 @@ void Game::LoadLevel(const std::string& filepath)
         return;
     }
 
+    m_Rooms.clear();
+
     int id;
-
     int width;
-
     int height;
 
     while (file >> width >> height)
     {
         std::vector<int> levelArray;
-
-        sf::Vector2f spawn;
+        levelArray.reserve(width * height);
+        sf::Vector2f spawn = { 120.0f, 1020.0f };
 
         for (int i = 0; i < width * height; ++i)
         {
-            file >> id;
+            if (!(file >> id))
+            {
+                std::cerr << "Errore: file livello corrotto o incompleto\n";
+                return;
+            }
 
             levelArray.push_back(id);
 
             if (id == 206)
             {
-                spawn = { (levelArray.size() - 1) % width * 80.0f + Constant::Sprite::k_Player_Size.x / 2,
-                    (levelArray.size() - 1) / width * 80.0f + Constant::Sprite::k_Player_Size.y / 2 };
+                spawn = {
+                    (i % width) * 80.0f + Constant::Sprite::k_Player_Size.x / 2.0f,
+                    (i / width) * 80.0f + Constant::Sprite::k_Player_Size.y / 2.0f
+                };
             }
         }
 
@@ -945,9 +1057,20 @@ void Game::LoadLevel(const std::string& filepath)
 
     file.close();
 
+    if (m_Rooms.empty())
+    {
+        std::cerr << "Errore: nessuna stanza caricata da " << filepath << "\n";
+        m_Window.close();
+        return;
+    }
+
     m_IndexRoom = 0;
 
-    m_TileMap.Load(m_Rooms[m_IndexRoom].GetLevelArray().data(), m_Rooms[m_IndexRoom].GetWidth(), m_Rooms[m_IndexRoom].GetHeight());
+    m_TileMap.Load(
+        m_Rooms[m_IndexRoom].GetLevelArray().data(),
+        m_Rooms[m_IndexRoom].GetWidth(),
+        m_Rooms[m_IndexRoom].GetHeight()
+    );
 
     m_TileMap.setScale({ 5.0f, 5.0f });
 }

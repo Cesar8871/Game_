@@ -16,9 +16,9 @@ bool TileMap::Load(const int* tiles, unsigned int width, unsigned int height)
         {
             int tileNumber = tiles[j + i * width];
 
-            if (tileNumber >= 900)
+            if (tileNumber >= 900 || tileNumber == 206)
             {
-                tileNumber = 206;
+                tileNumber = 207;
             }
 
             const int tu = tileNumber % 100;
@@ -58,9 +58,9 @@ void TileMap::SetTile(int index, int gridX, int gridY)
 
     int tileNumber = index;
 
-    if (tileNumber >= 900)
+    if (tileNumber >= 900 || tileNumber == 206)
     {
-        tileNumber = 206;
+        tileNumber = 207;
     }
     int tu = tileNumber % 100;
     int tv = tileNumber / 100;
