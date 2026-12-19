@@ -45,9 +45,9 @@ bool TileMap::Load(const int* tiles, unsigned int width, unsigned int height)
     return true;
 }
 
-void TileMap::SetTile(int index, int gridX, int gridY)
+void TileMap::SetTile(int index, int gridX, int gridY, int width)
 {
-    sf::Vertex* triangles = &m_vertices[(gridX + gridY * 25) * 6];
+    sf::Vertex* triangles = &m_vertices[(gridX + gridY * width) * 6];
 
     triangles[0].position = sf::Vector2f(gridX * Constant::Tile::k_Tile_Size.x, gridY * Constant::Tile::k_Tile_Size.y);
     triangles[1].position = sf::Vector2f((gridX + 1) * Constant::Tile::k_Tile_Size.x, gridY * Constant::Tile::k_Tile_Size.y);

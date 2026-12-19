@@ -14,7 +14,8 @@ public:
 	{
 		Static,
 		Dynamic,
-		Item
+		Item,
+		Moving
 	};
 
 	struct Data

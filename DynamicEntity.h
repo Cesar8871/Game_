@@ -20,6 +20,11 @@ public:
 		m_Velocity = velocity;
 	}
 
+	void SetDirection(int direction)
+	{
+		m_Direction = direction;
+	}
+
 	bool GetIsGrounded() const
 	{
 		return m_IsGrounded;
@@ -30,12 +35,18 @@ public:
 		return m_Velocity;
 	}
 
+	int GetDirection() const
+	{
+		return m_Direction;
+	}
+
 
 private:
 	sf::Vector2f m_Velocity;
 
 	bool m_IsGrounded = false;
 
+	int m_Direction = 1;
 };
 
 #endif

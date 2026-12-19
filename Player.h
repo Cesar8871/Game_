@@ -12,7 +12,17 @@ public:
 	Player(const sf::Texture& texture);
 	~Player() override = default;
 
+	enum class Direction
+	{
+		Up,
+		Down,
+		Right,
+		Left
+	};
+
 	void UpdatePlayer();
+
+	void ChangeRoom(Direction direction, sf::Vector2f& newDoorPosition, sf::Vector2f& offset);
 
 	void SetSlot(int index, ItemEntity::ItemType action);
 
@@ -26,6 +36,8 @@ private:
 		ItemEntity::ItemType::None,
 		ItemEntity::ItemType::None
 	};
+
+	int m_Timer = 0;
 };
 
 namespace Constant
@@ -33,7 +45,7 @@ namespace Constant
 	namespace PlayerPhysics
 	{
 		inline constexpr float k_Speed = 450.0f;
-		inline constexpr float k_Jump = 650.0f;
+		inline constexpr float k_Jump = 700.0f;
 	}
 }
 

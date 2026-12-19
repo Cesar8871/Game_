@@ -17,9 +17,11 @@ Game::Game() :
     m_Index(0)
     
 {
+    LoadLevel("Levels/level.txt");
+
     m_Player.SetTextureRect(sf::IntRect({ 0, 0 }, { 16, 16 }));
     m_Player.SetScale(Constant::Sprite::k_Sprite_Scale);
-    m_Player.SetPosition(sf::Vector2f(120, 1020));
+    m_Player.SetPosition(m_Rooms[0].GetSpawn());
     m_Player.SetOrigin(Constant::Sprite::k_Sprite_Origin);
     m_Player.SetRectangle(Constant::Sprite::k_Player_Size);
 
@@ -30,7 +32,7 @@ Game::Game() :
     m_Camera.setSize(sf::Vector2f(m_Window.getSize()));
     m_Camera.setCenter({ floor(m_Player.GetPosition().x), floor(m_Player.GetPosition().y) });
 
-    //
+    /*
     std::unique_ptr<DynamicEntity> TileTest = std::make_unique<DynamicEntity> (m_TextureMap);
 
     TileTest->SetTextureRect(sf::IntRect({ 0, 16 }, { 16, 16 }));
@@ -40,7 +42,7 @@ Game::Game() :
     TileTest->SetRectangle(Constant::Sprite::k_Sprite_Size);
 
     m_Entities.push_back(std::move(TileTest));
-    //
+    */
 
     if (!m_Font.openFromFile("Font/Monaco.ttf"))
     {
@@ -72,8 +74,6 @@ Game::Game() :
     m_ActionMap[200] = ItemEntity::ItemType::Jump;
     m_ActionMap[201] = ItemEntity::ItemType::MoveRight;
     m_ActionMap[203] = ItemEntity::ItemType::MoveLeft;
-
-    LoadLevel("Levels/level.txt");
 }
 
 void Game::Run()
@@ -206,8 +206,12 @@ void Game::DrawLevelEditor()
             }
         }
     }
-}
 
+    if (m_RoomPopup.status != PopupMode::None)
+    {
+        DrawPopupRoom();
+    }
+}
 
 void Game::GeneralInput()
 {
@@ -239,6 +243,76 @@ void Game::GeneralInput()
                 m_ScrollInput = Scroll::Down;
             }
         }
+
+        if (m_Mode == GameMode::LevelEditor && m_RoomPopup.status != PopupMode::None)
+        {
+            if (const auto* input = event->getIf<sf::Event::TextEntered>())
+            {
+                std::string& value = m_RoomPopup.editingWidth ? m_RoomPopup.width : m_RoomPopup.height;
+
+                if (input->unicode >= '0' && input->unicode <= '9')
+                {
+                    if (value.size() < 3)
+                    {
+                        value.push_back(static_cast<char>(input->unicode));
+                    }
+                }
+                else if (input->unicode == 8)
+                {
+                    if (!value.empty())
+                    {
+                        value.pop_back();
+                    }
+                }
+            }
+            else if (const auto* input = event->getIf<sf::Event::KeyPressed>())
+            {
+                switch (input->code)
+                {
+                case sf::Keyboard::Key::Tab:
+                    m_RoomPopup.editingWidth = !m_RoomPopup.editingWidth;
+                    break;
+
+                case sf::Keyboard::Key::Escape:
+                    m_RoomPopup.status = PopupMode::None;
+                    break;
+
+                case sf::Keyboard::Key::Enter:
+                    if (m_RoomPopup.editingWidth)
+                    {
+                        m_RoomPopup.editingWidth = false;
+                    }
+                    else
+                    {
+                        if (!m_RoomPopup.width.empty() && !m_RoomPopup.height.empty())
+                        {
+                            int width = std::stoi(m_RoomPopup.width);
+                            int height = std::stoi(m_RoomPopup.height);
+
+                            if (width < 3 || height < 3)
+                            {
+                                std::cerr << "Errore: stanza troppo piccola\n";
+                                break;
+                            }
+
+                            if (m_RoomPopup.status == PopupMode::Create)
+                            {
+                                CreateRoom(width, height);
+                            }
+                            else if (m_RoomPopup.status == PopupMode::Resize)
+                            {
+                                ResizeRoom(width, height);
+                            }
+
+                            m_RoomPopup.status = PopupMode::None;
+                        }
+                    }
+                    break;
+
+                default: break;
+                }
+            }
+        }
     }
 
     static bool MWasPressed = false;
@@ -255,6 +329,9 @@ void Game::GeneralInput()
             {
                 m_Mode = GameMode::Play;
 
+                m_Player.SetPosition(m_Rooms[m_IndexRoom].GetSpawn());
+
+                m_RoomPopup.status = PopupMode::None;
             }
         }
 
@@ -463,13 +540,7 @@ void Game::BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexF
                         int oldRoom = m_IndexRoom;
                         m_IndexRoom = nextRoom;
 
-                        m_TileMap.Load(
-                            m_Rooms[m_IndexRoom].GetLevelArray().data(),
-                            m_Rooms[m_IndexRoom].GetWidth(),
-                            m_Rooms[m_IndexRoom].GetHeight()
-                        );
-
-                        m_TileMap.setScale({ 5.0f, 5.0f });
+                        LoadRoom(m_IndexRoom);
 
                         NewPositionPlayer(oldRoom, nextRoom);
 
@@ -502,8 +573,6 @@ void Game::BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexF
     }
 }
 
-
-//
 sf::Vector2i Game::DoorPosition(int roomIndex, int index)
 {
     for (int i = 0; i < m_Rooms[roomIndex].GetLevelArray().size(); ++i)
@@ -524,6 +593,9 @@ void Game::NewPositionPlayer(int oldIndex, int newIndex)
 
     if (oldDoor.x == -1 || newDoor.x == -1)
     {
+        m_Player.SetPosition(m_Rooms[newIndex].GetSpawn());
+        m_Camera.setCenter(m_Player.GetPosition());
+
         return;
     }
 
@@ -531,28 +603,24 @@ void Game::NewPositionPlayer(int oldIndex, int newIndex)
 
     sf::Vector2f offset = m_Player.GetPosition() - (sf::Vector2f(oldDoor) * 80.0f);
 
-    sf::Vector2f movementPlayer = m_Rooms[newIndex].GetSpawn();
-
     if (newDoor.x == 0)
     {
-        movementPlayer = { newDoorPosition.x + ((m_Player.GetData().width / 2) + 85.0f), newDoorPosition.y + offset.y };
+        m_Player.ChangeRoom(Player::Direction::Right, newDoorPosition, offset);
     }
     else if (newDoor.x == m_Rooms[newIndex].GetWidth() - 1)
     {
-        movementPlayer = { newDoorPosition.x - ((m_Player.GetData().width / 2) + 5.0f), newDoorPosition.y + offset.y };
+        m_Player.ChangeRoom(Player::Direction::Left, newDoorPosition, offset);
     }
     else if (newDoor.y == 0)
     {
-        movementPlayer = { newDoorPosition.x + offset.x, newDoorPosition.y + ((m_Player.GetData().height / 2) + 85.0f) };
+        m_Player.ChangeRoom(Player::Direction::Down, newDoorPosition, offset);
     }
     else if (newDoor.y == m_Rooms[newIndex].GetHeight() - 1)
     {
-        movementPlayer = { newDoorPosition.x + offset.x, newDoorPosition.y - ((m_Player.GetData().height / 2) + 5.0f) };
+        m_Player.ChangeRoom(Player::Direction::Up, newDoorPosition, offset);
     }
 
-    m_Player.SetPosition(movementPlayer);
-
-    m_Camera.setCenter(movementPlayer);
+    m_Camera.setCenter(m_Player.GetPosition());
 }
 
 void Game::ProcessCollisionX(DynamicEntity& entity, int column)
@@ -718,8 +786,6 @@ void Game::SpikeCollision(sf::Vector2f position)
     }
 }
 
-//
-
 void Game::DrawAssignBubble()
 {
     sf::RectangleShape bubble({ 150.f, 50.f });
@@ -789,10 +855,45 @@ void Game::UpdateCamera()
 
 void Game::UpdateLevelEditor()
 {
+    if (m_RoomPopup.status != PopupMode::None)
+    {
+        return;
+    }
+
+    sf::Vector2f movement = { 0.0f, 0.0f };
+
+    float velocity = 1000.0f;
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))
+    {
+        movement += { -1.0f, 0.0f };
+    }
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))
+    {
+        movement += { 1.0f, 0.0f };
+    }
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W))
+    {
+        movement += { 0.0f, -1.0f };
+    }
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S))
+    {
+        movement += { 0.0f, 1.0f };
+    }
+
+    m_Camera.move(movement * m_DeltaTime.asSeconds() * velocity);
 }
 
 void Game::InputLevelEditor()
 {
+    if (m_RoomPopup.status != PopupMode::None)
+    {
+        return;
+    }
+
     if (m_ScrollInput == Scroll::Up)
     {
         m_Index++;
@@ -810,26 +911,6 @@ void Game::InputLevelEditor()
         {
             m_Index = m_TilesOptions.size() - 1;
         }
-    }
-
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))
-    {
-        m_Camera.move({ -1.0f, 0.0f });
-    }
-
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))
-    {
-        m_Camera.move({ 1.0f, 0.0f });
-    }
-
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W))
-    {
-        m_Camera.move({ 0.0f, -1.0f });
-    }
-
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S))
-    {
-        m_Camera.move({ 0.0f, 1.0f });
     }
 
     if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left))
@@ -863,17 +944,11 @@ void Game::InputLevelEditor()
     static bool PWasPressed = false;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::P))
     {
-        if (!PWasPressed && !m_Rooms.empty())
+        if (!PWasPressed && !m_Rooms.empty() && (m_IndexRoom + 1) < m_Rooms.size())
         {
-            m_IndexRoom = (m_IndexRoom + 1) % static_cast<int>(m_Rooms.size());
+            m_IndexRoom = m_IndexRoom + 1;
 
-            m_TileMap.Load(
-                m_Rooms[m_IndexRoom].GetLevelArray().data(),
-                m_Rooms[m_IndexRoom].GetWidth(),
-                m_Rooms[m_IndexRoom].GetHeight()
-            );
-
-            m_TileMap.setScale({ 5.0f, 5.0f });
+            LoadRoom(m_IndexRoom);
         }
 
         PWasPressed = true;
@@ -881,6 +956,63 @@ void Game::InputLevelEditor()
     else
     {
         PWasPressed = false;
+    }
+
+    static bool OWasPressed = false;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::O))
+    {
+        if (!OWasPressed && !m_Rooms.empty() && (m_IndexRoom - 1) >= 0)
+        {
+            m_IndexRoom = m_IndexRoom - 1;
+
+            LoadRoom(m_IndexRoom);
+        }
+
+        OWasPressed = true;
+    }
+    else
+    {
+        OWasPressed = false;
+    }
+
+    static bool IWasPressed = false;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::I))
+    {
+        if (!IWasPressed)
+        {
+            m_RoomPopup.width.clear();
+            m_RoomPopup.height.clear();
+
+            m_RoomPopup.editingWidth = true;
+            
+            m_RoomPopup.status = PopupMode::Create;
+        }
+
+        IWasPressed = true;
+    }
+    else
+    {
+        IWasPressed = false;
+    }
+
+    static bool UWasPressed = false;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::U))
+    {
+        if (!UWasPressed)
+        {
+            m_RoomPopup.width = std::to_string(m_Rooms[m_IndexRoom].GetWidth());
+            m_RoomPopup.height = std::to_string(m_Rooms[m_IndexRoom].GetHeight());
+
+            m_RoomPopup.editingWidth = true;
+
+            m_RoomPopup.status = PopupMode::Resize;
+        }
+
+        UWasPressed = true;
+    }
+    else
+    {
+        UWasPressed = false;
     }
 
     sf::Vector2f mouseP = m_Window.mapPixelToCoords(sf::Mouse::getPosition(m_Window));
@@ -935,8 +1067,8 @@ void Game::InputLevelEditor()
 
                 int newId = 900 + newRoomId;
 
+                m_TileMap.SetTile(newId, gridX, gridY, m_Rooms[m_IndexRoom].GetWidth());
                 m_Rooms[m_IndexRoom].SetTile(arrayIndex, newId);
-                m_TileMap.SetTile(newId, gridX, gridY);
             }
         }
     }
@@ -956,8 +1088,16 @@ void Game::CreateTile(const sf::Vector2f& position)
     if (gridX < 0 || gridX >= width || gridY < 0 || gridY >= height)
         return;
 
-    m_TileMap.SetTile(index, gridX, gridY );
+    m_TileMap.SetTile(index, gridX, gridY, m_Rooms[m_IndexRoom].GetWidth());
     m_Rooms[m_IndexRoom].SetTile(gridX + gridY * width, index);
+
+    if (index == 206)
+    {
+        m_Rooms[m_IndexRoom].SetSpawn({
+            gridX * 80.0f + Constant::Sprite::k_Sprite_Size.x / 2.0f,
+            (gridY + 1) * 80.0f - Constant::Sprite::k_Player_Size.y / 2.0f
+        });
+    }
 }
 
 void Game::DeleteTile(const sf::Vector2f& position)
@@ -972,8 +1112,101 @@ void Game::DeleteTile(const sf::Vector2f& position)
     if (gridX < 0 || gridX >= width || gridY < 0 || gridY >= height)
         return;
 
-    m_TileMap.SetTile(207, gridX, gridY);
+    m_TileMap.SetTile(207, gridX, gridY, m_Rooms[m_IndexRoom].GetWidth());
     m_Rooms[m_IndexRoom].SetTile(gridX + gridY * width, 207);
+}
+
+void Game::LoadRoom(int index)
+{
+    m_TileMap.Load(
+        m_Rooms[index].GetLevelArray().data(),
+        m_Rooms[index].GetWidth(),
+        m_Rooms[index].GetHeight()
+    );
+
+    m_TileMap.setScale({ 5.0f, 5.0f });
+}
+
+Room Game::PopulateRoom(int width, int height)
+{
+    std::vector<int> levelArray;
+    levelArray.reserve(width * height);
+    sf::Vector2f spawn = { 120.0f, 120.0f };
+
+    for (int i = 0; i < width * height; ++i)
+    {
+        if (i / width == 0)
+        {
+            levelArray.push_back(104);
+        }
+        else if (i / width == height - 1)
+        {
+            levelArray.push_back(103);
+        }
+        else if (i % width == 0)
+        {
+            levelArray.push_back(105);
+        }
+        else if ((i + 1) % width == 0)
+        {
+            levelArray.push_back(102);
+        }
+        else
+        {
+            levelArray.push_back(207);
+        }
+    }
+
+    Room room(levelArray, width, height);
+
+    room.SetSpawn(spawn);
+
+    return room;
+}
+
+void Game::CreateRoom(int width, int height)
+{
+    Room room = PopulateRoom(width, height);
+
+    m_Rooms.push_back(room);
+
+    m_IndexRoom = m_Rooms.size() - 1;
+
+    LoadRoom(m_IndexRoom);
+
+    SaveLevel("Levels/level.txt");
+}
+
+void Game::ResizeRoom(int width, int height)
+{
+    Room room = PopulateRoom(width, height);
+
+    m_Rooms[m_IndexRoom] = room;
+
+    LoadRoom(m_IndexRoom);
+
+    SaveLevel("Levels/level.txt");
+}
+
+void Game::DrawPopupRoom()
+{
+    m_Window.setView(m_Window.getDefaultView());
+
+    sf::RectangleShape popup({ 240.f, 130.f });
+    popup.setPosition({ 20.f, 20.f });
+    popup.setFillColor(sf::Color(0, 0, 0, 200));
+    m_Window.draw(popup);
+
+    std::string status = (m_RoomPopup.status == PopupMode::Create) ? "Crea stanza" : "Ridimensiona stanza";
+    std::string width = "Width: " + m_RoomPopup.width + (m_RoomPopup.editingWidth ? "_" : "");
+    std::string height = "Height: " + m_RoomPopup.height + (!m_RoomPopup.editingWidth ? "_" : "");
+
+    sf::Text text(m_Font);
+    text.setString(status + "\n\n" + width + "\n" + height);
+    text.setCharacterSize(28);
+    text.setFillColor(sf::Color::White);
+    text.setPosition({ 35.f, 30.f });
+    m_Window.draw(text);
 }
 
 void Game::SaveLevel(const std::string& filepath) 
@@ -1027,7 +1260,7 @@ void Game::LoadLevel(const std::string& filepath)
     {
         std::vector<int> levelArray;
         levelArray.reserve(width * height);
-        sf::Vector2f spawn = { 120.0f, 1020.0f };
+        sf::Vector2f spawn = { 80.0f, 80.0f };
 
         for (int i = 0; i < width * height; ++i)
         {
@@ -1066,11 +1299,5 @@ void Game::LoadLevel(const std::string& filepath)
 
     m_IndexRoom = 0;
 
-    m_TileMap.Load(
-        m_Rooms[m_IndexRoom].GetLevelArray().data(),
-        m_Rooms[m_IndexRoom].GetWidth(),
-        m_Rooms[m_IndexRoom].GetHeight()
-    );
-
-    m_TileMap.setScale({ 5.0f, 5.0f });
+    LoadRoom(m_IndexRoom);
 }

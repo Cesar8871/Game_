@@ -46,44 +46,68 @@ public:
 		Object
 	};
 
+	enum class PopupMode
+	{
+		None,
+		Create,
+		Resize
+	};
+
+	struct RoomPopup
+	{
+		PopupMode status;
+
+		std::string width;
+		std::string height;
+
+		bool editingWidth;
+	};
+
 	void Run();
 
 private:
 
 	void UpdatePlay();
 	void UpdateLevelEditor();
-	void UpdatePhysics(DynamicEntity& entity, int indexFor); //-----------------------------------------------------ok!
+	void UpdatePhysics(DynamicEntity& entity, int indexFor);
 	void UpdateCamera();
 
-	void BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexFor); //-----------------------------------------------------ok!
+	void BlocksCollision(DynamicEntity& entity, CollisionMode axis, int indexFor);
 
 	sf::Vector2i DoorPosition(int roomIndex, int index);
 
 	void NewPositionPlayer(int oldIndex, int newIndex);
 
-	void ProcessCollisionX(DynamicEntity& entity, int cloumn); //-----------------------------------------------------ok!
-	void ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other); //-----------------------------------------------------ok!
+	void ProcessCollisionX(DynamicEntity& entity, int cloumn);
+	void ProcessCollisionX(DynamicEntity& entity, DynamicEntity& other);
 
-	void ProcessCollisionY(DynamicEntity& entity, int row); //-----------------------------------------------------ok!
-	void ProcessCollisionY(DynamicEntity& entity, DynamicEntity& other); //-----------------------------------------------------ok!
+	void ProcessCollisionY(DynamicEntity& entity, int row);
+	void ProcessCollisionY(DynamicEntity& entity, DynamicEntity& other);
+	void SpikeCollision(sf::Vector2f position);
 
-	void SpikeCollision(sf::Vector2f position); //-----------------------------------------------------ok!
+	void DrawAssignBubble();
 
-	void DrawAssignBubble(); //-----------------------------------------------------ok!
-
-	void Draw(); //-----------------------------------------------------ok!
-	void DrawLevelEditor(); //-----------------------------------------------------ok!
+	void Draw();
+	void DrawLevelEditor();
 
 	void GeneralInput();
 	void InputPlay();
 	void InputLevelEditor();
 
-	void CreateTile(const sf::Vector2f& position); //-----------------------------------------------------ok!
+	void CreateTile(const sf::Vector2f& position);
 
-	void DeleteTile(const sf::Vector2f& position); //-----------------------------------------------------ok!
+	void DeleteTile(const sf::Vector2f& position);
 
-	void SaveLevel(const std::string& filepath); //-----------------------------------------------------ok!
-	void LoadLevel(const std::string& filepath); //-----------------------------------------------------ok!
+	void LoadRoom(int index);
+
+	Room PopulateRoom(int width, int height);
+	void CreateRoom(int width, int height);
+	void ResizeRoom(int width, int height);
+
+	void DrawPopupRoom();
+
+	void SaveLevel(const std::string& filepath);
+	void LoadLevel(const std::string& filepath);
 
 private:
 
@@ -104,6 +128,8 @@ private:
 
 	std::vector<Room> m_Rooms;
 	int m_IndexRoom;
+
+	RoomPopup m_RoomPopup;
 
 	std::map<int, sf::Sprite> m_TilesOptions;
 

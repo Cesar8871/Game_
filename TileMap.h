@@ -16,7 +16,7 @@ public:
 
     bool Load(const int* tiles, unsigned int width, unsigned int height);
 
-    void SetTile(int index, int gridX, int gridY);
+    void SetTile(int index, int gridX, int gridY, int width);
 
 private:
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
